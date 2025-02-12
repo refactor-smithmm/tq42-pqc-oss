@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <vector>
 
 #include <buffer.h>
 #include <core.h>
@@ -15,11 +14,17 @@ public:
 
     virtual size_t get_length(uint32_t type) const override;
 
+    virtual void set_iv(const ConstBufferView & iv) override;
+
     virtual void generate_keypair() override;
 
     virtual void create_signature(const ConstBufferView & buffer, const BufferView & signature) override;
 
     virtual bool verify_signature(const ConstBufferView buffer, const ConstBufferView signature) const override;
+
+private:
+    StackBuffer<slh_dsa::MAX_CONTEXT_LEN> context;
+    size_t context_len;
 };
 
 template <size_t MODE> class SLHDSAFactory : public AlgorithmFactory

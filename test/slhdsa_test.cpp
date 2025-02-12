@@ -7,8 +7,14 @@
 #include <gtest/gtest.h>
 
 #include <pqc/random.h>
-#include <pqc/sha3.h>
 #include <pqc/slh-dsa.h>
+#include <slhdsa/params.h>
+#include <slhdsa/slhdsa_internal.h>
+
+std::map<size_t, size_t> SLH_DSA_INTERNAL_MODE{
+    {PQC_CIPHER_SLH_DSA_SHAKE_128F, SLH_DSA_SHAKE_128F}, {PQC_CIPHER_SLH_DSA_SHAKE_128S, SLH_DSA_SHAKE_128S},
+    {PQC_CIPHER_SLH_DSA_SHAKE_192F, SLH_DSA_SHAKE_192F}, {PQC_CIPHER_SLH_DSA_SHAKE_192S, SLH_DSA_SHAKE_192S},
+    {PQC_CIPHER_SLH_DSA_SHAKE_256S, SLH_DSA_SHAKE_256S}, {PQC_CIPHER_SLH_DSA_SHAKE_256F, SLH_DSA_SHAKE_256F}};
 
 struct Hex
 {
@@ -211,16 +217,13 @@ TEST_P(SLH_DSA_SIGGEN_TEST, KAT)
         std::getline(responses, expected);
         Hex::to_uint_8_t(expected, "signature = ", kat_sig.data(), kat_sig.size());
 
-        CIPHER_HANDLE alice = PQC_context_init_asymmetric(cipher, nullptr, 0, sk.data(), sk.size());
-        EXPECT_NE(alice, PQC_BAD_CIPHER) << "context initialization should pass";
-        PQC_context_random_set_external(alice, EntropyEmulator::get_entropy);
-
-        EXPECT_EQ(PQC_signature_create(alice, msg.data(), msg.size(), sig.data(), sig.size()), PQC_OK)
-            << "signing should succeed";
+        const size_t m = SLH_DSA_INTERNAL_MODE[cipher];
+        slh_dsa::slh_sign_internal(
+            ConstBufferView(msg.data(), msg.size()), ConstBufferView(sk.data(), sk.size()),
+            ConstBufferView(entropy.data(), n), BufferView(sig.data(), sig.size()), m
+        );
 
         EXPECT_TRUE(sig == kat_sig) << "signature equal";
-
-        PQC_context_close(alice);
     }
 }
 
@@ -292,20 +295,14 @@ TEST_P(SLH_DSA_SIGVER_TEST, KAT)
         std::vector<uint8_t> sig((expected.substr(std::string("signature = ").length()).length()) / 2);
         Hex::to_uint_8_t(expected, "signature = ", sig.data(), sig.size());
 
-        CIPHER_HANDLE context = PQC_context_init_asymmetric(cipher, pk.data(), pk.size(), nullptr, 0);
-        EXPECT_NE(context, PQC_BAD_CIPHER);
-
-        if (passed)
-        {
-            EXPECT_EQ(PQC_signature_verify(context, msg.data(), msg.size(), sig.data(), sig.size()), PQC_OK)
-                << "signature should match";
-        }
-        else
-        {
-            EXPECT_NE(PQC_signature_verify(context, msg.data(), msg.size(), sig.data(), sig.size()), PQC_OK)
-                << "signature shouldn't match";
-        }
-        PQC_context_close(context);
+        const size_t m = SLH_DSA_INTERNAL_MODE[cipher];
+        EXPECT_EQ(
+            slh_dsa::slh_verify_internal(
+                ConstBufferView(msg.data(), msg.size()), ConstBufferView(pk.data(), pk.size()),
+                ConstBufferView(sig.data(), sig.size()), m
+            ),
+            passed
+        );
     }
 }
 
